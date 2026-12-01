@@ -1,23 +1,57 @@
-import Header from "./components/Header.jsx";
-import MenuCard from "./components/MenuCard.jsx";
-import Footer from "./components/Footer.jsx";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { Routes, Route } from "react-router";
+import { onAuthStateChanged } from "firebase/auth";
+import { auth } from "./firebase.js";
+import { selectCartCount, useCartStore } from "./stores/cartStore.ts";
+import Layout from "./components/Layout.jsx";
+import PrivateRoute from "./components/PrivateRoute.jsx";
+import MenuPage from "./pages/MenuPage.jsx";
+import MenuDetailPage from "./pages/MenuDetailPage.jsx";
+import CartPage from "./pages/CartPage.jsx";
+import LoginPage from "./pages/LoginPage.jsx";
+import NotFoundPage from "./pages/NotFoundPage.jsx";
 
-// 메뉴판 — 카드 컴포넌트 하나를 props만 바꿔 네 번 씁니다
+// 내 주문 — 처음 들어갈 때 따로 받아 오는 파일
+const OrdersPage = lazy(() => import("./pages/OrdersPage.jsx"));
+
+// 장바구니는 store(cartStore)가 맡고, App은 로그인 상태를 기억합니다
 function App() {
+  const [user, setUser] = useState(null); // 로그인한 사람 — 없으면 null
+  const [checking, setChecking] = useState(true); // 처음에 로그인 상태를 확인하는 중
+  const count = useCartStore(selectCartCount);
+
+  useEffect(() => {
+    document.title = count > 0 ? `(${count}) 오즈 카페` : "오즈 카페";
+  }, [count]);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
+      setChecking(false);
+    });
+    return unsubscribe;
+  }, []);
+
   return (
-    <>
-      <Header />
-      <main>
-        <h2>메뉴</h2>
-        <div className="menu-list">
-          <MenuCard name="아메리카노" price={4000} desc="깊고 고소한 기본 커피" />
-          <MenuCard name="카페 라테" price={4500} desc="우유를 넉넉히 넣은 커피" />
-          <MenuCard name="자몽 에이드" price={5000} desc="상큼한 자몽과 탄산" />
-          <MenuCard name="소금빵" price={3500} />
-        </div>
-      </main>
-      <Footer />
-    </>
+    <Routes>
+      <Route element={<Layout user={user} />}>
+        <Route index element={<MenuPage />} />
+        <Route path="menu/:id" element={<MenuDetailPage />} />
+        <Route path="cart" element={<CartPage user={user} />} />
+        <Route path="login" element={<LoginPage user={user} checking={checking} />} />
+        <Route element={<PrivateRoute user={user} checking={checking} />}>
+          <Route
+            path="orders"
+            element={
+              <Suspense fallback={<p className="text-stone-500">주문 내역을 여는 중…</p>}>
+                <OrdersPage user={user} />
+              </Suspense>
+            }
+          />
+        </Route>
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
+    </Routes>
   );
 }
 
